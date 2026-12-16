@@ -2312,17 +2312,21 @@ def write_install(meta: Metadata, pkgroot: str):
     else:
         wanted = [k for k in ("pre_install", "post_install", "pre_upgrade",
                               "post_upgrade", "pre_remove", "post_remove") if k in meta.scripts]
-        if not wanted:
-            return None
-        chunks = [f"# 本安装脚本由 alltap 自 {meta.source_fmt} 包维护脚本自动移植, 语义可能有差异, 请酌情检查"]
-        for k in wanted:
-            chunks.append(f"{k}() {{\n{meta.scripts[k]}\n}}\n")
-        # conffiles 写入 .INSTALL
-        # conffiles into .INSTALL
+        chunks = []
+        if wanted:
+            chunks = [f"# 本安装脚本由 alltap 自 {meta.source_fmt} 包维护脚本自动移植, 语义可能有差异, 请酌情检查"]
+            for k in wanted:
+                chunks.append(f"{k}() {{\n{meta.scripts[k]}\n}}\n")
+        # conffiles 写入 .INSTALL (即使无脚本也要写)
+        # conffiles into .INSTALL (written even without scripts)
         if meta.conffiles:
+            if chunks:
+                chunks.append("")
             chunks.append("# conffiles (dpkg 配置文件列表)")
             for cf in meta.conffiles:
                 chunks.append(f"#   {cf}")
+        if not chunks:
+            return None
         body = "\n".join(chunks)
     out = os.path.join(pkgroot, ".INSTALL")
     with open(out, "w", encoding="utf8") as f:
@@ -3896,8 +3900,6 @@ def convert_one(path: str, opts) -> Optional[str]:
                 f.write(body)
         log.info(f"    ✓ 已生成 PKGBUILD: {pb}")
         log.info(f"      请在其中目录执行: cd {outdir} && makepkg -sf")
-        shutil.rmtree(work, ignore_errors=True)
-        return pb
 
     # -P 模式: 仅 PKGBUILD, 跳过打包
     # -P mode: PKGBUILD only, skip packaging
