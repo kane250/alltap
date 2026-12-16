@@ -3687,6 +3687,50 @@ HANDLERS = {
 }
 
 
+def _interactive_fix_deps(meta: Metadata, tr, opts):
+    """交互式修正未识别依赖: 逐条让用户选择改名/移除/保留.
+
+    对标 debtap 的 untranslated 处理: 翻译失败的依赖不再自动剔除或保留,
+    而是列出让用户决定:
+      * 输入新名 → 添加到 depends (改名)
+      * 输入 remove → 从 depends 移除 (若 keep_unknown_deps 保留着)
+      * 回车 → 保持现状 (保留原名或已剔除)
+
+    Interactive dep fix: let the user decide rename/remove/keep for each
+    unresolved dep (debtap untranslated style).
+
+    Options per dep:
+      * type a new name -> add to depends (rename)
+      * type remove -> drop from depends (if kept by keep_unknown_deps)
+      * press Enter -> keep current state (keep original or already dropped)
+    """
+    unresolved = sorted(set(tr.unresolved))
+    if not unresolved:
+        return
+    print(f"\n  未识别依赖 ({len(unresolved)} 条), 逐条修正:")
+    for name in unresolved:
+        # 该依赖当前是否在 depends 里 (keep_unknown_deps=True 时在)
+        in_depends = any(
+            (d.name if hasattr(d, "name") else d) == name
+            for d in meta.depends
+        )
+        try:
+            ans = input(f"    {name}  [r=改名 / remove=移除 / 回车=保留]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if ans.lower() == "remove":
+            if in_depends:
+                meta.depends = [
+                    d for d in meta.depends
+                    if (d.name if hasattr(d, "name") else d) != name
+                ]
+        elif ans:
+            # 改名: 添加新依赖名
+            meta.depends.append(Dep(ans))
+        # 回车: 保持现状
+
+
 def convert_one(path: str, opts) -> Optional[str]:
     """转换单个包文件.
 
@@ -3766,6 +3810,13 @@ def convert_one(path: str, opts) -> Optional[str]:
     if tr.unresolved:
         verb = "已保留, 交由安装判定" if opts.keep_unknown_deps else "已剔除"
         print(f"  注意: 未识别依赖({verb}): {', '.join(sorted(set(tr.unresolved)))}")
+
+    # 交互式依赖修正: 未识别依赖逐条决定改名/移除/保留 (对标 debtap untranslated)
+    # interactive dep fix: decide rename/remove/keep for each unresolved dep (debtap untranslated)
+    quiet = getattr(opts, "quiet", False)
+    super_quiet = getattr(opts, "Quiet", False) or getattr(opts, "super_quiet", False)
+    if not quiet and not super_quiet and sys.stdin.isatty() and tr.unresolved:
+        _interactive_fix_deps(meta, tr, opts)
 
     # 输出直接平铺到目标目录, 不再为每个包建 <pkgname>/ 子目录
     # flat output: write straight into the target directory, no per-package subdirectory
