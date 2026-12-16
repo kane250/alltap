@@ -41,6 +41,9 @@ alltap CoolApp-2.5.AppImage -n coolapp # AppImage repacked into /opt/coolapp
 alltap bundle-2.1.tar.xz              # generic archive (auto-detects system tree vs. binary bundle)
 alltap a.deb b.rpm c.apk              # batch conversion
 alltap package.deb --no-prompt        # convert only, never ask to install
+alltap package.deb -s                  # pseudo mode: 32-bit deb -> pseudo 64-bit package
+alltap package.deb -w                  # wipeout: strip dependency version constraints
+alltap package.deb -P                  # PKGBUILD only, no packaging
 alltap package.deb -p                 # PKGBUILD only (debtap-compatible mode)
 alltap package.deb -o ~/pkgs          # custom output directory
 alltap program.rpm -k                 # keep untranslatable deps verbatim

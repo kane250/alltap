@@ -142,6 +142,26 @@ else
     echo "✓ 非交互环境不询问安装"; PASS=$((PASS+1))
 fi
 
+# 文件系统层级修正: bin/→usr/bin/, lib/→usr/lib/, .desktop Exec= 修正
+rm -rf "$OUT/treefix"
+if ./alltap tests/fixtures/treefix_1.0_amd64.deb -o "$OUT/treefix" -q 2>/dev/null \
+   && bsdtar -tf "$OUT/treefix/"*.pkg.tar.zst 2>/dev/null | grep -qx 'usr/bin/treefix' \
+   && bsdtar -tf "$OUT/treefix/"*.pkg.tar.zst 2>/dev/null | grep -qx 'usr/lib/libtreefix.so' \
+   && bsdtar -xOf "$OUT/treefix/"*.pkg.tar.zst usr/share/applications/treefix.desktop 2>/dev/null | grep -q 'Exec=/usr/bin/treefix'; then
+    echo "✓ 文件系统层级修正 (bin→usr/bin, lib→usr/lib, .desktop Exec=)"; PASS=$((PASS+1))
+else
+    echo "✗ 文件系统层级修正失败"; FAIL=$((FAIL+1))
+fi
+
+# 版本号清洗: ubuntu 后缀去除
+rm -rf "$OUT/verclean"
+if ./alltap tests/fixtures/alltapdemo_1.4-2ubuntu1_amd64.deb -o "$OUT/verclean" -q 2>/dev/null \
+   && bsdtar -xOf "$OUT/verclean/"*.pkg.tar.zst .PKGINFO 2>/dev/null | grep -qx 'pkgver = 1.4-2.1'; then
+    echo "✓ 版本号清洗 (ubuntu 后缀去除)"; PASS=$((PASS+1))
+else
+    echo "✗ 版本号清洗失败"; FAIL=$((FAIL+1))
+fi
+
 # Arch 包重打包
 firstpkg=$(ls "$OUT/alltapdemo/"*.pkg.tar.zst | head -1)
 if ./alltap "$firstpkg" -o "$OUT/repack" -q 2>/dev/null \

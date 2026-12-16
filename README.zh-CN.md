@@ -41,6 +41,9 @@ alltap CoolApp-2.5.AppImage -n coolapp # AppImage 重打包到 /opt/coolapp
 alltap bundle-2.1.tar.xz              # 通用归档 (自动判定系统树/二进制归档)
 alltap a.deb b.rpm c.apk              # 批量
 alltap package.deb --no-prompt        # 只转换, 不询问安装
+alltap package.deb -s                  # pseudo 模式: 32 位 deb → 伪 64 位包
+alltap package.deb -w                  # wipeout: 去除依赖版本约束
+alltap package.deb -P                  # 仅生成 PKGBUILD, 不打包
 alltap package.deb -p                 # 仅生成 PKGBUILD (debtap 兼容模式)
 alltap package.deb -o ~/pkgs          # 指定输出目录
 alltap program.rpm -k                 # 保留无法翻译的依赖原名

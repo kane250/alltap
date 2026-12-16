@@ -374,6 +374,20 @@ def make_deb_generic(pkgname, version, deps, files, filename=None):
     return p
 
 
+def make_treefix_deb():
+    """回归: 含 bin/ lib/ .desktop 的 deb, 验证文件系统层级修正."""
+    return make_deb_generic(
+        "treefix", "1.0", "",
+        [
+            ("bin/treefix", b"#!/bin/sh\n", 0o755),
+            ("lib/libtreefix.so", b"\x7fELF", 0o755),
+            ("usr/share/applications/treefix.desktop",
+             b"[Desktop Entry]\nExec=/bin/treefix\n", 0o644),
+        ],
+        filename="treefix_1.0_amd64.deb",
+    )
+
+
 def make_epoch_deb():
     """回归: Version 带 epoch (1:2.0-3), 用于验证 PKGBUILD 的 epoch 变量."""
     return make_deb_generic(
@@ -404,6 +418,7 @@ if __name__ == "__main__":
     made = [make_deb(), make_rpm(), make_apk(), make_slack(), make_appimage()]
     made += list(make_tarballs())
     made.append(make_epoch_deb())
+    made.append(make_treefix_deb())
     made += make_install_fixtures()
     print("已生成测试样例:")
     for p in made:

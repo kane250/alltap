@@ -223,6 +223,12 @@ class Metadata:
     replaces: List[str] = field(default_factory=list)
     groups: List[str] = field(default_factory=list)
     scripts: Dict[str, str] = field(default_factory=dict)  # .INSTALL 函数名 -> 函数体
+    conffiles: List[str] = field(default_factory=list)      # deb conffiles 路径列表
+    packager: str = "alltap <alltap@localhost>"   # 交互式输入或默认值
+    # deb conffiles path list
+    # interactive input or default
+    # .INSTALL function name -> function body
+    # deb conffiles path list
     # .INSTALL function name -> function body
     source_fmt: str = ""
 
@@ -263,11 +269,34 @@ def sanitize_pkgname(name: str) -> str:
 
 
 def sanitize_ver(v: str) -> str:
-    """pacman:版本段不得含 '-', 允许 [A-Za-z0-9_.+:]; 不得以 '.'/'-' 开头
+    """pacman:版本段不得含 '-', 允许 [A-Za-z0-9_.+:]; 不得以 '.'/'-' 开头.
+
+    清洗链 (对标 debtap):
+      1. 去除 debian/ubuntu 后缀及版本号 (2ubuntu1→2, 3.0.1-2→3.0.1, dfsg→去除)
+      2. +~ → -, alpha/beta/pre/rc/dfsg 分隔符规范化
+      3. 字符白名单替换, 去首尾非法字符
 
     pacman version segment: no '-', only [A-Za-z0-9_.+:], must not start with '.'/'-'.
+    Cleaning chain (debtap-compatible):
+      1. strip debian/ubuntu suffixes and their version numbers
+      2. +~ -> -, normalize alpha/beta/pre/rc/dfsg separators
+      3. character whitelist replacement, strip leading/trailing illegal chars
     """
-    v = v.strip().replace(" ", "_")
+    v = v.strip()
+    # 去除 debian/ubuntu/build/dfsg/ppa/nmu/nobinonly 后缀及紧跟的版本号
+    # strip debian/ubuntu/build/dfsg/ppa/nmu/nobinonly suffixes and version numbers
+    v = re.sub(r"-(?:ubuntu|debian|build|dfsg|ppa|nmu|nobinonly|deb)\d*\.?\d*[a-z]*\d*", "", v)
+    v = re.sub(r"-(?:ubuntu|debian|build|dfsg|ppa|nmu|nobinonly|deb)[a-z]*\d*", "", v)
+    v = re.sub(r"(?:ubuntu|debian|build|dfsg|ppa|nmu|nobinonly|deb)\d*\.?\d*[a-z]*\d*", "", v)
+    v = re.sub(r"(?:ubuntu|debian|build|dfsg|ppa|nmu|nobinonly|deb)[a-z]*\d*", "", v)
+    # 去除尾部点号
+    v = v.rstrip(".")
+    # +~ → -
+    v = v.replace("+", "-").replace("~", "-")
+    # alpha/beta/pre/rc/dfsg 分隔符规范化: -alpha → alpha, .beta → beta 等
+    for tag in ("alpha", "beta", "pre", "rc", "dfsg"):
+        v = re.sub(r"[-._]" + tag, tag, v)
+    # 字符白名单
     v = re.sub(r"[^A-Za-z0-9_.+]", "_", v)
     v = v.lstrip(".-_")
     return v or "1"
@@ -1196,7 +1225,12 @@ def pkg_deb(path: str, opts) -> Tuple[Metadata, str, str]:
     desc_lines = fields.get("Description", "").splitlines()
     meta.desc = (desc_lines[0] if desc_lines else "(无描述)").strip() or "(无描述)"
     meta.long_desc = "\n".join(l for l in desc_lines[1:] if l.strip() != ".").strip()
-    meta.arch = map_arch(fields.get("Architecture", ""), "deb")
+    _arch_raw = fields.get("Architecture", "")
+    meta.arch = map_arch(_arch_raw, "deb")
+    # pseudo 模式: 32 位 deb → 伪 64 位包, 标记 arch 为 x86_64
+    # pseudo mode: 32-bit deb -> pseudo 64-bit package, mark arch as x86_64
+    if getattr(opts, "pseudo", False) and "i386" in _arch_raw:
+        meta.arch = "x86_64"
     meta.url = fields.get("Homepage", "").strip()
     meta.license = "unknown"
 
@@ -1253,6 +1287,13 @@ def pkg_deb(path: str, opts) -> Tuple[Metadata, str, str]:
     for alts in parse_deb_dep_string(fields.get("Replaces", "")):
         d = alts[0]
         meta.replaces.append(d.name)
+
+    # conffiles → Metadata.conffiles (供 .INSTALL 写入)
+    # conffiles -> Metadata.conffiles (for .INSTALL writing)
+    conffiles_path = next((c for c in ctrl_files if c == "conffiles" or c.endswith("/conffiles")), None)
+    if conffiles_path:
+        cf_text = open(os.path.join(cdir, conffiles_path), encoding="utf8", errors="replace").read()
+        meta.conffiles = [l.strip() for l in cf_text.splitlines() if l.strip() and not l.startswith("#")]
 
     # 维护脚本 → .INSTALL (deb 参数语义模拟)
     # dpkg 向脚本传 $1 (install/upgrade/remove/configure), pacman 传的是
@@ -2227,7 +2268,7 @@ def write_pkginfo(meta: Metadata, pkgroot: str, tree_size: int):
     if meta.url:
         lines.append(f"url = {meta.url.replace(' ', '%20')}")
     lines.append(f"builddate = {int(time.time())}")
-    lines.append(f"packager = alltap <alltap@localhost>")
+    lines.append(f"packager = {meta.packager}")
     lines.append(f"size = {tree_size}")
     lines.append(f"arch = {meta.arch}")
     for lic in meta.license.split():
@@ -2276,6 +2317,12 @@ def write_install(meta: Metadata, pkgroot: str):
         chunks = [f"# 本安装脚本由 alltap 自 {meta.source_fmt} 包维护脚本自动移植, 语义可能有差异, 请酌情检查"]
         for k in wanted:
             chunks.append(f"{k}() {{\n{meta.scripts[k]}\n}}\n")
+        # conffiles 写入 .INSTALL
+        # conffiles into .INSTALL
+        if meta.conffiles:
+            chunks.append("# conffiles (dpkg 配置文件列表)")
+            for cf in meta.conffiles:
+                chunks.append(f"#   {cf}")
         body = "\n".join(chunks)
     out = os.path.join(pkgroot, ".INSTALL")
     with open(out, "w", encoding="utf8") as f:
@@ -2302,6 +2349,189 @@ def tree_size_bytes(d: str) -> int:
             except OSError:
                 pass
     return total
+
+
+# ---------------------------------------------------------------------------
+# 文件系统层级修正 (Debian -> Arch 路径差异)
+# File system hierarchy fixes (Debian -> Arch path differences)
+# ---------------------------------------------------------------------------
+
+# 二进制路径归并: deb 的 bin/sbin/usr/sbin/usr/games/usr/local/bin... → usr/bin
+# binary path consolidation: deb's bin/sbin/usr/sbin/usr/games/usr/local/bin... -> usr/bin
+_BIN_MOVES = [
+    ("bin", "usr/bin"),
+    ("sbin", "usr/bin"),
+    ("usr/sbin", "usr/bin"),
+    ("usr/games", "usr/bin"),
+    ("usr/local/bin", "usr/bin"),
+    ("usr/local/sbin", "usr/bin"),
+    ("usr/local/games", "usr/bin"),
+]
+
+# 库路径归并: deb 的 lib/lib64/usr/lib64 → usr/lib; lib32 按架构分流
+# library path consolidation: deb's lib/lib64/usr/lib64 -> usr/lib; lib32 by arch
+_LIB_MOVES = [
+    ("lib", "usr/lib"),
+    ("lib64", "usr/lib"),
+    ("usr/lib64", "usr/lib"),
+]
+
+# .desktop Exec= 路径前缀 → /usr/bin/
+# .desktop Exec= path prefixes -> /usr/bin/
+_DESKTOP_EXEC_PREFIXES = [
+    "/bin/", "/sbin/", "/usr/sbin/", "/usr/games/",
+    "/usr/local/bin/", "/usr/local/sbin/", "/usr/local/games/",
+]
+
+
+def _move_dir(tree_dir: str, src: str, dst: str):
+    """把 tree_dir/src 整体移动到 tree_dir/src (创建 dst, mv 内容, 删 src)."""
+    src_path = os.path.join(tree_dir, src)
+    dst_path = os.path.join(tree_dir, dst)
+    if not os.path.isdir(src_path):
+        return
+    os.makedirs(dst_path, exist_ok=True)
+    for entry in os.listdir(src_path):
+        shutil.move(os.path.join(src_path, entry), os.path.join(dst_path, entry))
+    # 只在 src 变空时删除 (可能有残留非目录内容)
+    try:
+        if not os.listdir(src_path):
+            os.rmdir(src_path)
+    except OSError:
+        pass
+
+
+def fix_tree_layout(tree_dir: str, meta: Metadata, opts):
+    """修正 Debian → Arch 的文件系统层级差异, 直接操作 tree_dir.
+
+    修正内容:
+      1. 二进制路径: bin/ sbin/ usr/sbin/ usr/games/ usr/local/bin... → usr/bin/
+      2. 库路径: lib/ lib64/ usr/lib64/ → usr/lib/; lib32 按架构分流
+      3. .desktop 文件 Exec= 路径前缀修正
+      4. 空 usr/local/ 清理
+      5. 许可证文件检测 → /usr/share/licenses/<pkg>/
+
+    Fix Debian -> Arch filesystem hierarchy differences in-place on tree_dir.
+
+    Fixes:
+      1. binary paths: bin/ sbin/ usr/sbin/ usr/games/ usr/local/bin... -> usr/bin/
+      2. library paths: lib/ lib64/ usr/lib64/ -> usr/lib/; lib32 by arch
+      3. .desktop Exec= path prefix fixes
+      4. empty usr/local/ cleanup
+      5. license file detection -> /usr/share/licenses/<pkg>/
+    """
+    if not os.path.isdir(tree_dir):
+        return
+
+    # --- 1. 二进制路径归并 ---
+    for src, dst in _BIN_MOVES:
+        _move_dir(tree_dir, src, dst)
+
+    # --- 2. 库路径归并 ---
+    for src, dst in _LIB_MOVES:
+        _move_dir(tree_dir, src, dst)
+
+    # lib32: i386 包 → usr/lib/ (合并到 64 位); amd64 包 → usr/lib32/ (保留 32 位)
+    # lib32: i386 package -> usr/lib/ (merge into 64-bit); amd64 package -> usr/lib32/ (keep 32-bit)
+    lib32_path = os.path.join(tree_dir, "lib32")
+    if os.path.isdir(lib32_path):
+        is_i386 = (meta.arch == "i686")
+        pseudo = getattr(opts, "pseudo", False)
+        if pseudo:
+            # pseudo 模式: 32 位包 → 伪 64 位, lib32 → usr/lib32
+            dst = "usr/lib32"
+        elif is_i386:
+            dst = "usr/lib"
+        else:
+            dst = "usr/lib32"
+        _move_dir(tree_dir, "lib32", dst)
+
+    # usr/lib32: i386 → usr/lib; amd64 → 保留
+    usr_lib32 = os.path.join(tree_dir, "usr/lib32")
+    if os.path.isdir(usr_lib32) and is_i386:
+        _move_dir(tree_dir, "usr/lib32", "usr/lib")
+
+    # usr/local/lib32: i386 → usr/local/lib; amd64 → 保留
+    usr_local_lib32 = os.path.join(tree_dir, "usr/local/lib32")
+    if os.path.isdir(usr_local_lib32) and is_i386:
+        _move_dir(tree_dir, "usr/local/lib32", "usr/local/lib")
+
+    # --- 3. .desktop Exec= 修正 ---
+    apps_dir = os.path.join(tree_dir, "usr/share/applications")
+    if os.path.isdir(apps_dir):
+        for fn in os.listdir(apps_dir):
+            if not fn.endswith(".desktop"):
+                continue
+            fp = os.path.join(apps_dir, fn)
+            try:
+                text = open(fp, encoding="utf8", errors="replace").read()
+            except OSError:
+                continue
+            changed = False
+            for old_prefix in _DESKTOP_EXEC_PREFIXES:
+            # 修正 Exec= 行中的路径前缀
+            # fix Exec= line path prefixes
+                new_text = re.sub(
+                    r"(Exec=)(" + re.escape(old_prefix) + r")",
+                    r"\1/usr/bin/",
+                    text,
+                )
+                if new_text != text:
+                    text = new_text
+                    changed = True
+            if changed:
+                open(fp, "w", encoding="utf8").write(text)
+
+    # --- 4. 空 usr/local/ 清理 ---
+    usr_local = os.path.join(tree_dir, "usr/local")
+    if os.path.isdir(usr_local):
+        try:
+            if not os.listdir(usr_local):
+                os.rmdir(usr_local)
+        except OSError:
+            pass
+
+    # --- 5. 许可证文件检测 ---
+    detect_license_files(tree_dir, meta.name)
+
+
+def detect_license_files(tree_dir: str, pkgname: str):
+    """在文件树中查找许可证文件, 安装到 /usr/share/licenses/<pkg>/.
+
+    优先级: LICENSE > COPYRIGHT > EULA (debtap 同序).
+    文件名匹配: *license* / *copyright* / *eula* (大小写不敏感).
+
+    Find license files in the tree and install them to /usr/share/licenses/<pkg>/.
+    Priority: LICENSE > COPYRIGHT > EULA (debtap order).
+    Filename match: *license* / *copyright* / *eula* (case-insensitive).
+    """
+    licenses_dir = os.path.join(tree_dir, "usr/share/licenses", pkgname)
+    os.makedirs(licenses_dir, exist_ok=True)
+
+    found = {"LICENSE": None, "COPYRIGHT": None, "EULA": None}
+    for root, _, files in os.walk(tree_dir):
+        # 不递归进 licenses 目录自身
+        # don't recurse into the licenses directory itself
+        if os.path.commonpath([root, licenses_dir]) == licenses_dir:
+            continue
+        for fn in files:
+            low = fn.lower()
+            if "license" in low and found["LICENSE"] is None:
+                found["LICENSE"] = os.path.join(root, fn)
+            elif "copyright" in low and found["COPYRIGHT"] is None:
+                found["COPYRIGHT"] = os.path.join(root, fn)
+            elif "eula" in low and found["EULA"] is None:
+                found["EULA"] = os.path.join(root, fn)
+
+    # 按优先级安装: LICENSE > COPYRIGHT > EULA
+    # install by priority: LICENSE > COPYRIGHT > EULA
+    for target_name, src_path in found.items():
+        if src_path and os.path.isfile(src_path):
+            dst = os.path.join(licenses_dir, target_name)
+            if not os.path.exists(dst):
+            # 不在已存在同名文件时覆盖
+            # don't overwrite existing same-name file
+                shutil.copy2(src_path, dst)
 
 
 def build_pkg_file(meta: Metadata, tree_dir: str, outdir: str, workdir: str) -> str:
@@ -3539,6 +3769,36 @@ def convert_one(path: str, opts) -> Optional[str]:
 
     # 输出直接平铺到目标目录, 不再为每个包建 <pkgname>/ 子目录
     # flat output: write straight into the target directory, no per-package subdirectory
+    # -w wipeout: 去除依赖/冲突的版本约束, 只保留包名
+    # -w wipeout: strip version constraints from deps/conflicts, keep only package names
+    if getattr(opts, "wipeout", False):
+        meta.depends = [Dep(d.name) for d in meta.depends]
+        meta.conflicts = [Dep(c.name) for c in meta.conflicts if hasattr(c, "name")]
+        for i, d in enumerate(meta.depends):
+            meta.depends[i] = d.name if isinstance(d, str) else d
+        meta.depends = [d.name if hasattr(d, "name") else d for d in meta.depends]
+        meta.conflicts = [c.name if hasattr(c, "name") else c for c in meta.conflicts]
+
+    # 交互式元数据编辑 (packager / license); -q 跳过 license, -Q 全部跳过
+    # interactive metadata editing (packager / license); -q skips license, -Q skips all
+    quiet = getattr(opts, "quiet", False)
+    super_quiet = getattr(opts, "Quiet", False) or getattr(opts, "super_quiet", False)
+    if not quiet and not super_quiet and sys.stdin.isatty():
+        try:
+            packager = input("\n:: Packager 名称 (回车跳过): ").strip()
+            if packager:
+                meta.packager = packager
+            if not quiet:
+                lic = input("许可证 (回车跳过, 逗号分隔多个): ").strip()
+                if lic:
+                    meta.license = lic
+        except (EOFError, KeyboardInterrupt):
+            pass
+
+    # 文件系统层级修正 (Debian → Arch 路径差异, .desktop Exec=, 许可证文件)
+    # filesystem hierarchy fixes (Debian -> Arch path differences, .desktop Exec=, license files)
+    fix_tree_layout(tree_dir, meta, opts)
+
     outdir = opts.output
     os.makedirs(outdir, exist_ok=True)
 
@@ -3556,17 +3816,24 @@ def convert_one(path: str, opts) -> Optional[str]:
         # script
         # note: the original package is copied under its filename; PKGBUILD source/noextract refer
         # to the same name.
-        # 平铺输出时源包可能就在目标目录里, 同文件复制会抛 SameFileError
-        # with flat output the source package may already live in the target directory
-        dst = os.path.join(outdir, os.path.basename(path))
-        if os.path.abspath(dst) != os.path.abspath(path):
-            shutil.copy2(path, dst)
-        if meta.scripts and "__raw__" not in meta.scripts:
+        # -P: 仅 PKGBUILD, 不复制原包/不写 .install
+        # -P: PKGBUILD only, no original package copy / no .install
+        if not getattr(opts, "Pkgbuild", False):
+            dst = os.path.join(outdir, os.path.basename(path))
+            if os.path.abspath(dst) != os.path.abspath(path):
+                shutil.copy2(path, dst)
+        if not getattr(opts, "Pkgbuild", False) and meta.scripts and "__raw__" not in meta.scripts:
             wanted = [k for k in ("pre_install", "post_install", "pre_upgrade",
                                   "post_upgrade", "pre_remove", "post_remove") if k in meta.scripts]
             chunks = [f"# 本安装脚本由 alltap 自 {fmt} 包自动移植, 语义可能有差异"]
             for k in wanted:
                 chunks.append(f"{k}() {{\n{meta.scripts[k]}\n}}\n")
+            # conffiles 写入 .INSTALL
+            # conffiles into .INSTALL
+            if meta.conffiles:
+                chunks.append("# conffiles (dpkg 配置文件列表)\n# conffiles (dpkg config file list)")
+                for cf in meta.conffiles:
+                    chunks.append(f"#   {cf}")
             with open(os.path.join(outdir, f"{meta.name}.install"), "w", encoding="utf8") as f:
                 f.write("\n".join(chunks) + "\n")
         pb = render_pkgbuild(meta, os.path.basename(path), fmt, outdir, opts)
@@ -3578,6 +3845,12 @@ def convert_one(path: str, opts) -> Optional[str]:
                 f.write(body)
         log.info(f"    ✓ 已生成 PKGBUILD: {pb}")
         log.info(f"      请在其中目录执行: cd {outdir} && makepkg -sf")
+        shutil.rmtree(work, ignore_errors=True)
+        return pb
+
+    # -P 模式: 仅 PKGBUILD, 跳过打包
+    # -P mode: PKGBUILD only, skip packaging
+    if getattr(opts, "Pkgbuild", False):
         shutil.rmtree(work, ignore_errors=True)
         return pb
 
@@ -3673,6 +3946,9 @@ def main():
   alltap a.deb -i --dry-run           # 预演: 输出安装计划, 不实际执行
   alltap a.deb -i --aur               # 缺失依赖时查询 AUR 兜底补装
   alltap --refresh                    # 刷新 Arch 仓库包名缓存
+  alltap pkg.deb -s                  # pseudo 模式: 32 位 deb → 伪 64 位包
+  alltap pkg.deb -w                  # wipeout: 去除依赖版本约束
+  alltap pkg.deb -P                  # 仅生成 PKGBUILD, 不打包
 
 项目主页: https://github.com/kane250/alltap
 问题反馈: https://github.com/kane250/alltap/issues
@@ -3705,18 +3981,27 @@ def main():
                     help="自动确认: 补装依赖 / 移除未知依赖 / 精确覆盖冲突文件")
     ap.add_argument("--no-autodeps", action="store_true", help="禁止自动补装仓库内缺失依赖")
     ap.add_argument("--no-overwrite", action="store_true", help="禁止自动处理文件冲突")
+    ap.add_argument("-s", "--pseudo", action="store_true",
+                    help="pseudo 模式: 32 位 deb → 伪 64 位包 (lib→usr/lib32)")
+    ap.add_argument("-w", "--wipeout", action="store_true",
+                    help="去除所有依赖/冲突的版本约束 (只保留包名)")
+    ap.add_argument("-P", "--Pkgbuild", action="store_true",
+                    help="仅生成 PKGBUILD, 不打包 (-p 打包+PKGBUILD, -P 仅 PKGBUILD)")
     ap.add_argument("-f", "--force", action="store_true", help="覆盖已存在的输出文件")
     ap.add_argument("--refresh", action="store_true", help="刷新 Arch 仓库包名缓存后退出")
     ap.add_argument("-V", "--version", "--show-version", dest="show_version",
                     action="store_true", help="显示 alltap 版本")
     ap.add_argument("-q", "--quiet", action="store_true",
                     help="安静模式 (屏蔽进度与 verbose 细节, 只留警告)")
+    ap.add_argument("-Q", "--Quiet", action="store_true",
+                    help="完全静默 (连警告也不输出, 不询问 packager/license)")
     ap.add_argument("--verbose", action=argparse.BooleanOptionalAction, default=True,
                     help="显示细节 (默认开启; --no-verbose 关闭)")
     args = ap.parse_args()
 
     log.quiet = args.quiet
     log.verbose = args.verbose
+    args.super_quiet = args.Quiet
 
     # 交互式安装询问: 默认整批转换完成后问一次;
     # 非 TTY / 安静模式 / -i / --dry-run / --no-prompt 都不问.
@@ -3724,6 +4009,11 @@ def main():
     # skipped on non-TTY, quiet mode, -i, --dry-run and --no-prompt.
     args.prompt_install = (not args.install and not args.dry_run and not args.no_prompt
                            and not args.quiet and sys.stdin.isatty())
+
+    # -P: 仅 PKGBUILD (与 -p 共享 pkgbuild=True, 但跳过打包)
+    # -P: PKGBUILD only (shares pkgbuild=True with -p, but skips packaging)
+    if args.Pkgbuild:
+        args.pkgbuild = True
 
     if args.show_version:
         print(f"{PROG} {VERSION}")
