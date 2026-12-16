@@ -44,7 +44,7 @@ alltap package.deb --no-prompt        # 只转换, 不询问安装
 alltap package.deb -s                  # pseudo 模式: 32 位 deb → 伪 64 位包
 alltap package.deb -w                  # wipeout: 去除依赖版本约束
 alltap package.deb -P                  # 仅生成 PKGBUILD, 不打包
-alltap package.deb -p                 # 仅生成 PKGBUILD (debtap 兼容模式)
+alltap package.deb -p                 # 打包 + PKGBUILD (debtap 兼容)
 alltap package.deb -o ~/pkgs          # 指定输出目录
 alltap program.rpm -k                 # 保留无法翻译的依赖原名
 alltap any.rpm -v 2.1-3               # 覆盖包版本 (全格式; 短选项 -v 与 debtap 兼容)

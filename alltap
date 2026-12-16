@@ -12,10 +12,14 @@ alltap — 把 (几乎) 所有 Linux 软件包转换成 Arch Linux 软件包
   .AppImage     通用 AppImage (重打包到 /opt)
   .tar.gz/.xz/..通用归档 (自动判定: 含 usr/ 等系统树则直接入包, 否则装 /opt)
   .pkg.tar.zst  Arch 包本身 (重打包 & 元数据修正)
+  交互修正: 未识别依赖逐条改名/移除/保留 (对标 debtap untranslated)
+  交互式修正: 未识别依赖逐条改名/移除/保留 (对标 debtap untranslated)
 
 输出:
   默认:  直接生成可 pacman -U 安装的 .pkg.tar.zst (平铺到 -o 目录, 不建子目录)
          交互终端下转换完成后询问是否安装; -i 直接安装, --no-prompt 只转换
+  交互修正: 未识别依赖逐条选择改名/移除/保留 (仅 TTY; -q/-Q 跳过)
+  交互修正: 未识别依赖逐条选择改名/移除/保留 (仅 TTY; -q/-Q 跳过)
   -p :   仅生成 PKGBUILD (debtap 兼容模式, 同样平铺输出)
 
 外部依赖: python3 >= 3.9, bsdtar (libarchive), zstd/xz/bzip2/gzip (按需)
@@ -67,7 +71,7 @@ from urllib.parse import quote
 from typing import Dict, List, Optional, Tuple
 
 PROG = "alltap"
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 HOMEPAGE = "https://github.com/kane250/alltap"
 
 # ---------------------------------------------------------------------------

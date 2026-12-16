@@ -44,7 +44,7 @@ alltap package.deb --no-prompt        # convert only, never ask to install
 alltap package.deb -s                  # pseudo mode: 32-bit deb -> pseudo 64-bit package
 alltap package.deb -w                  # wipeout: strip dependency version constraints
 alltap package.deb -P                  # PKGBUILD only, no packaging
-alltap package.deb -p                 # PKGBUILD only (debtap-compatible mode)
+alltap package.deb -p                 # package + PKGBUILD (debtap-compatible)
 alltap package.deb -o ~/pkgs          # custom output directory
 alltap program.rpm -k                 # keep untranslatable deps verbatim
 alltap any.rpm -v 2.1-3               # override package version (all formats; -v kept for debtap compat)
