@@ -3735,6 +3735,44 @@ def _interactive_fix_deps(meta: Metadata, tr, opts):
         # 回车: 保持现状
 
 
+def _clean_dep_version(ver: str) -> str:
+    """清洗依赖版本号中的 Debian 后缀 (+debXXuY, +bZ 等).
+
+    Clean Debian suffixes (+debXXuY, +bZ etc.) from dependency version strings.
+
+    依赖版本与 pkgver 一样可能带 debian/ubuntu 后缀, 需要同样清洗.
+    Dependency versions can carry debian/ubuntu suffixes like pkgver; clean them too.
+    """
+    if not ver:
+        return ver
+    ver = re.sub(r"\+deb\d+u\d+", "", ver)
+    ver = re.sub(r"\+b\d+", "", ver)
+    ver = re.sub(r"\+deb\d+", "", ver)
+    return ver
+
+
+def _filter_self_ref(meta: Metadata):
+    """过滤自引用依赖 (包依赖自己) + 清洗依赖版本号中的 Debian 后缀.
+
+    Filter self-referencing dependencies (package depends on itself) and clean
+    Debian suffixes from dependency version strings.
+
+    Debian 包的 Depends 字段有时包含自身 (如 vim-athena 依赖 vim),
+    翻译后包名相同 → 自引用, 应剔除. 依赖版本号也可能带 +deb 后缀.
+    """
+    cleaned = []
+    for d in meta.depends:
+        name = d.name if hasattr(d, "name") else d
+        # 自引用: 依赖名 == 包名
+        if name == meta.name:
+            continue
+        # 清洗版本号
+        if hasattr(d, "ver") and d.ver:
+            d.ver = _clean_dep_version(d.ver)
+        cleaned.append(d)
+    meta.depends = cleaned
+
+
 def convert_one(path: str, opts) -> Optional[str]:
     """转换单个包文件.
 
@@ -3849,6 +3887,10 @@ def convert_one(path: str, opts) -> Optional[str]:
                     meta.license = lic
         except (EOFError, KeyboardInterrupt):
             pass
+
+    # 过滤自引用依赖 + 清洗依赖版本号中的 Debian 后缀
+    # filter self-referencing deps and clean Debian suffixes from dep versions
+    _filter_self_ref(meta)
 
     # 文件系统层级修正 (Debian → Arch 路径差异, .desktop Exec=, 许可证文件)
     # filesystem hierarchy fixes (Debian -> Arch path differences, .desktop Exec=, license files)
