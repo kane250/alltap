@@ -2437,9 +2437,9 @@ def fix_tree_layout(tree_dir: str, meta: Metadata, opts):
 
     # lib32: i386 包 → usr/lib/ (合并到 64 位); amd64 包 → usr/lib32/ (保留 32 位)
     # lib32: i386 package -> usr/lib/ (merge into 64-bit); amd64 package -> usr/lib32/ (keep 32-bit)
+    is_i386 = (meta.arch == "i686")
     lib32_path = os.path.join(tree_dir, "lib32")
     if os.path.isdir(lib32_path):
-        is_i386 = (meta.arch == "i686")
         pseudo = getattr(opts, "pseudo", False)
         if pseudo:
             # pseudo 模式: 32 位包 → 伪 64 位, lib32 → usr/lib32
@@ -3745,9 +3745,10 @@ def _clean_dep_version(ver: str) -> str:
     """
     if not ver:
         return ver
-    ver = re.sub(r"\+deb\d+u\d+", "", ver)
+    ver = re.sub(r"[+~]deb\d+u\d+", "", ver)
     ver = re.sub(r"\+b\d+", "", ver)
-    ver = re.sub(r"\+deb\d+", "", ver)
+    ver = re.sub(r"[+~]deb\d+", "", ver)
+    ver = re.sub(r"~b\d+", "", ver)
     return ver
 
 
