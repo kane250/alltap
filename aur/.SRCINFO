@@ -1,6 +1,6 @@
 pkgbase = alltap
 	pkgdesc = 把 (几乎) 所有 Linux 软件包格式转换成 Arch 包: deb/rpm/apk/tgz/AppImage/tarball, 含安装自愈闭环
-	pkgver = 1.3.4
+	pkgver = 1.3.5
 	pkgrel = 1
 	url = https://github.com/kane250/alltap
 	arch = any
@@ -9,7 +9,7 @@ pkgbase = alltap
 	depends = libarchive
 	depends = zstd
 	optdepends = pacman: 本地仓库匹配与安装支持
-	source = https://github.com/kane250/alltap/releases/download/v1.3.4/alltap-1.3.4.tar.gz
-	sha256sums = 41fa72f18de178520f9f4e166e037576a8bec0f47f183bcfb66a0d18db1b82b4
+	source = https://github.com/kane250/alltap/releases/download/v1.3.5/alltap-1.3.5.tar.gz
+	sha256sums = 4c925f43be77f5e380fa2397b56fbaa3ef491da895bc4fd9ee1edc07fa949346
 
 pkgname = alltap
