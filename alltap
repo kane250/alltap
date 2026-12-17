@@ -194,6 +194,43 @@ class Dep:
         return f"{self.name}{self.op or ''}{self.ver or ''}"
 
 
+def merge_same_name_deps(deps):
+    """合并同名依赖, 保留最强约束 (glibc>=2.15 + glibc>=2.25 → glibc>=2.25).
+
+    pacman 对同名 depend 的多条记录按 AND 语义解释: 满足全部即满足最强一条。
+    合并取最强可消除冗余 —— Chromium 系 glibc>=2.15/2.16/2.17/2.2.5/2.25 五条
+    并存、htop 的 ncurses>=6 两条皆由此收敛。规则:
+      * 同名只留一条; 裸名 (无约束) 与约束并存时保留约束 (约束更严);
+      * >= / > 取最高版本; <= / < 取最低版本; = 取精确;
+      * 保持首次出现顺序。
+    """
+    best = {}
+    order = []
+    for d in deps:
+        if d.name not in best:
+            best[d.name] = d
+            order.append(d.name)
+            continue
+        cur, new = best[d.name], d
+        if not new.op:            # 新条目裸名 → 保留已有 (约束更严)
+            continue
+        if not cur.op:            # 已有裸名, 新条目有约束 → 换约束
+            best[d.name] = new
+            continue
+        if new.op in (">=", ">"):
+            # '=' 精确约束最严, 不被 >= 覆盖
+            if cur.op != "=" and (cur.op not in (">=", ">")
+                                or (new.ver or "") > (cur.ver or "")):
+                best[d.name] = new
+        elif new.op in ("<=", "<"):
+            if cur.op != "=" and (cur.op not in ("<=", "<")
+                                or (new.ver or "") < (cur.ver or "")):
+                best[d.name] = new
+        else:                     # '=' 精确约束最严, 无条件覆盖
+            best[d.name] = new
+    return [best[n] for n in order]
+
+
 @dataclass
 class Metadata:
     """源包元数据的统一中间表示 (所有 handler 的唯一产物形式).
@@ -2277,7 +2314,7 @@ def write_pkginfo(meta: Metadata, pkgroot: str, tree_size: int):
     lines.append(f"arch = {meta.arch}")
     for lic in meta.license.split():
         lines.append(f"license = {lic}")
-    for d in meta.depends:
+    for d in merge_same_name_deps(meta.depends):
         lines.append(f"depend = {d.to_pacman()}")
     for o in meta.optdepends:
         lines.append(f"optdepend = {o.replace(chr(10), ' ')}")
@@ -2667,7 +2704,8 @@ def render_pkgbuild(meta: Metadata, src_file: str, src_format: str, outdir: str,
     makepkg from stripping or generating debug info for prebuilt binaries; the
     AppImage install path follows --prefix.
     """
-    deps = [pkgbash_quote(d.to_pacman()) for d in meta.depends]
+    deps = [pkgbash_quote(d.to_pacman())
+            for d in merge_same_name_deps(meta.depends)]
     optdeps = [pkgbash_quote(o) for o in meta.optdepends]
     provs = [pkgbash_quote(p) for p in meta.provides]
     conss = [pkgbash_quote(c) for c in meta.conflicts]
