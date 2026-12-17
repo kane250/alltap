@@ -2579,7 +2579,8 @@ def detect_license_files(tree_dir: str, pkgname: str):
                 shutil.copy2(src_path, dst)
 
 
-def build_pkg_file(meta: Metadata, tree_dir: str, outdir: str, workdir: str) -> str:
+def build_pkg_file(meta: Metadata, tree_dir: str, outdir: str, workdir: str,
+                     compress_level: int = 6) -> str:
     """把文件树 + Metadata 打成 makepkg 风格的 .pkg.tar.zst, 返回成品路径.
 
     步骤 (与 makepkg 的打包阶段对齐):
@@ -2591,7 +2592,8 @@ def build_pkg_file(meta: Metadata, tree_dir: str, outdir: str, workdir: str) -> 
     条目顺序: .PKGINFO, .MTREE, .INSTALL, 其余按字母序 — pacman 不要求顺序,
     但固定顺序能让同样输入的包字节级可重现 (除 builddate 外).
 
-    压缩级别用 -19 (makepkg 默认 --ultra -20, 两者体积接近; -19 明显更快).
+    压缩级别默认 -6 (快速, 体积比 -19 大 ~10% 但解压速度相同);
+    可通过 compress_level 参数调高 (-19 ultra) 或调低 (-1 store).
     bsdtar 的 stderr 写入临时文件而非 PIPE, 避免特大包输出过多时管道缓冲写满死锁.
 
     Build a makepkg-style .pkg.tar.zst from a file tree + Metadata; returns the path.
@@ -2646,7 +2648,7 @@ def build_pkg_file(meta: Metadata, tree_dir: str, outdir: str, workdir: str) -> 
     err_path = os.path.join(workdir, "bsdtar.err")
     with open(err_path, "w+b") as errf:
         p1 = subprocess.Popen(tar_cmd, cwd=pkgroot, stdout=subprocess.PIPE, stderr=errf)
-        p2 = subprocess.Popen(["zstd", "-q", "-T0", "-19", "-o", outpath, "-f"],
+        p2 = subprocess.Popen(["zstd", "-q", "-T0", f"-{compress_level}", "-o", outpath, "-f"],
                               stdin=p1.stdout, stdout=subprocess.DEVNULL,
                               stderr=subprocess.PIPE)
         p1.stdout.close()
@@ -3030,7 +3032,8 @@ class PKGSpec:
     install_transaction (main).
     """
 
-    def __init__(self, meta, tree_dir, outdir, work, pkgpath, fmt, srcfile):
+    def __init__(self, meta, tree_dir, outdir, work, pkgpath, fmt, srcfile,
+                 compress_level=6):
         self.meta = meta
         self.tree_dir = tree_dir    # 包根文件树 (重打包源)
                                     # package root file tree (source for repackaging)
@@ -3040,6 +3043,7 @@ class PKGSpec:
         self.pkgpath = pkgpath
         self.fmt = fmt
         self.srcfile = srcfile
+        self.compress_level = compress_level
 
     def rebuild(self):
         """按当前 meta 重新打包 (依赖被移除/改名/放宽后调用)
@@ -3047,7 +3051,8 @@ class PKGSpec:
         Repackage according to the current meta (after a dependency was removed,
         renamed or relaxed).
         """
-        self.pkgpath = build_pkg_file(self.meta, self.tree_dir, self.outdir, self.work)
+        self.pkgpath = build_pkg_file(self.meta, self.tree_dir, self.outdir, self.work,
+                                     self.compress_level)
         return self.pkgpath
 
 
@@ -3993,7 +3998,8 @@ def convert_one(path: str, opts) -> Optional[str]:
         return pb
 
     tp = time.time()
-    pkgpath = build_pkg_file(meta, tree_dir, outdir, work)
+    pkgpath = build_pkg_file(meta, tree_dir, outdir, work,
+                             getattr(opts, "compress_level", 6))
     tp = time.time() - tp
     pkgsize = os.path.getsize(pkgpath)
     log.info(f"    ✓ 成品包: {pkgpath} ({pkgsize/1048576:.1f} MiB, 打包 {tp:.1f}s)")
@@ -4015,7 +4021,8 @@ def convert_one(path: str, opts) -> Optional[str]:
     # 安装预演 / 安装事务模式: 返回 PKGSpec, work 由主流程统一清理
     # install preview / transaction mode: return PKGSpec; main cleans up work afterwards
     if opts.install or opts.dry_run or getattr(opts, "prompt_install", False):
-        return PKGSpec(meta, tree_dir, outdir, work, pkgpath, fmt, path)
+        return PKGSpec(meta, tree_dir, outdir, work, pkgpath, fmt, path,
+                       getattr(opts, "compress_level", 6))
 
     shutil.rmtree(work, ignore_errors=True)
     return pkgpath
@@ -4114,6 +4121,8 @@ def main():
                     help="仓库缺失依赖时查询 AUR, 征得同意后用 yay/paru 补装 (需已安装其一)")
     ap.add_argument("--dry-run", action="store_true",
                     help="只输出安装计划 (将补装哪些依赖/覆盖哪些文件), 不实际执行")
+    ap.add_argument("--compress-level", type=int, default=6,
+                    help="zstd 压缩级别 1-19 (默认 6 快速; 19=ultra 慢但小; 1=store 最快)")
     ap.add_argument("--max-tries", type=int, default=5, help="安装修复循环上限 (默认 5)")
     ap.add_argument("-y", "--yes", action="store_true",
                     help="自动确认: 补装依赖 / 移除未知依赖 / 精确覆盖冲突文件")
