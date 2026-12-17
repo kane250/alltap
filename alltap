@@ -2981,6 +2981,26 @@ def dep_base_name(d: str) -> str:
     return re.split(r"[<>=]", d.strip(), 1)[0].strip()
 
 
+def timed_input(prompt: str, timeout: float = 3.0) -> str:
+    """带超时的交互输入: 超时返回空串 (视为回车跳过).
+
+    用 select 等待 stdin 可读, 超时后返回 "". 适用于 packager/license 等
+    "回车跳过"型输入 — 用户发呆 3 秒即自动跳过, 无需手动按回车.
+    仅在 TTY 下生效; 非 TTY 由调用方 (ask_confirm 等) 提前拦截.
+    """
+    if not sys.stdin.isatty():
+        return ""
+    sys.stdout.write(prompt)
+    sys.stdout.flush()
+    import select as _sel
+    r, _, _ = _sel.select([sys.stdin], [], [], timeout)
+    if not r:
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+        return ""
+    return sys.stdin.readline().rstrip("\n")
+
+
 def ask_confirm(opts, question, default=True):
     """交互确认; -y 自动同意; 非交互环境拒绝需要确认的动作.
 
@@ -2997,7 +3017,7 @@ def ask_confirm(opts, question, default=True):
     if not sys.stdin.isatty():
         return False
     try:
-        ans = input(question + (" [Y/n] " if default else " [y/N] "))
+        ans = timed_input(question + (" [Y/n] " if default else " [y/N] "))
     except EOFError:
         return False
     ans = ans.strip().lower()
@@ -3251,7 +3271,7 @@ def handle_unknown_deps(specs, names, opts):
     print("    [2] 改名映射到其它仓库包 / AUR 包后重试")
     print("    [3] 放弃安装 (包已生成, 可稍后手动处理)")
     try:
-        choice = input("  选择 [1]: ").strip() or "1"
+        choice = timed_input("  选择 [1]: ").strip() or "1"
     except EOFError:
         return "abort", []
     affected = []
@@ -3293,7 +3313,7 @@ def confirm_install(specs):
     """
     names = ", ".join(sp.meta.name for sp in specs)
     try:
-        ans = input(f"\n是否安装以上 {len(specs)} 个包 ({names})? [y/N] ").strip().lower()
+        ans = timed_input(f"\n是否安装以上 {len(specs)} 个包 ({names})? [y/N] ").strip().lower()
     except (EOFError, KeyboardInterrupt):
         print()
         return False
@@ -3766,7 +3786,7 @@ def _interactive_fix_deps(meta: Metadata, tr, opts):
             for d in meta.depends
         )
         try:
-            ans = input(f"    {name}  [r=改名 / remove=移除 / 回车=保留]: ").strip()
+            ans = timed_input(f"    {name}  [r=改名 / remove=移除 / 回车=保留]: ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return
@@ -3926,11 +3946,11 @@ def convert_one(path: str, opts) -> Optional[str]:
     super_quiet = getattr(opts, "Quiet", False) or getattr(opts, "super_quiet", False)
     if not quiet and not super_quiet and sys.stdin.isatty():
         try:
-            packager = input("\n:: Packager 名称 (回车跳过): ").strip()
+            packager = timed_input("\n:: Packager 名称 (回车跳过): ").strip()
             if packager:
                 meta.packager = packager
             if not quiet:
-                lic = input("许可证 (回车跳过, 逗号分隔多个): ").strip()
+                lic = timed_input("许可证 (回车跳过, 逗号分隔多个): ").strip()
                 if lic:
                     meta.license = lic
         except (EOFError, KeyboardInterrupt):
