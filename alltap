@@ -4164,7 +4164,7 @@ def main():
                     help="完全静默 (连警告也不输出, 不询问 packager/license)")
     ap.add_argument("--verbose", action=argparse.BooleanOptionalAction, default=True,
                     help="显示细节 (默认开启; --no-verbose 关闭)")
-    ap.add_argument("-g", "--gui", action="store_true",
+    ap.add_argument("-gui", "--gui", action="store_true",
                     help="启动 GTK4 图形界面 (拖放转换/自动安装)")
     args = ap.parse_args()
 
@@ -4678,15 +4678,6 @@ def run_gui(argv=None):
 
             self.update_ui_text()
 
-            # 命令行参数: 支持多文件
-            if argv:
-                valid = [a for a in argv
-                         if os.path.basename(a).lower().endswith(_GUI_SUPPORTED_EXTS)]
-                if valid:
-                    self.opened_from_file = True
-                    self.current_files = [os.path.abspath(a) for a in valid]
-                    GLib.idle_add(self.start_conversion_batch)
-
         def copy_to_clipboard(self, text):
             clipboard = self.get_clipboard()
             clipboard.set(text)
@@ -4927,10 +4918,21 @@ def run_gui(argv=None):
     class _AlltapApp(Adw.Application):
         def __init__(self):
             super().__init__(application_id=_GUI_APP_ID)
+            self._gui_argv = argv
 
         def do_activate(self):
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.PREFER_DARK)
-            _AlltapWindow(application=self, argv=argv).present()
+            win = _AlltapWindow(application=self)
+            win.argv = self._gui_argv
+            win.present()
+            # 命令行参数: 支持多文件
+            if win.argv:
+                valid = [a for a in win.argv
+                         if os.path.basename(a).lower().endswith(_GUI_SUPPORTED_EXTS)]
+                if valid:
+                    win.opened_from_file = True
+                    win.current_files = [os.path.abspath(a) for a in valid]
+                    GLib.idle_add(win.start_conversion_batch)
 
     app = _AlltapApp()
     app.run(None)
