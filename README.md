@@ -16,6 +16,27 @@
 | `.tar.gz` etc. | Any tarball | Smart detection: `usr/` system tree → packed as-is, otherwise → /opt | — | ✓ |
 | `.pkg.tar.zst` | Arch itself | Full `.PKGINFO` | Original `.INSTALL` kept | ✓ |
 
+## GUI (alltap-gui)
+
+A modern GTK4/Libadwaita GUI for alltap — drag and drop package files, convert, and optionally install with one click.
+
+```bash
+# Install via makepkg (includes GUI)
+makepkg -f -d && sudo pacman -U alltap-*.pkg.tar.zst
+
+# Or run directly
+python3 alltap-gui-gtk.py
+```
+
+Features:
+- Drag-and-drop multi-file support (.deb, .rpm, .apk, .tgz, .AppImage, .tar.gz, .pkg.tar.zst)
+- Background conversion thread with spinner
+- Auto-install after conversion (via `pkexec pacman -U`)
+- Configurable settings: keep unknown deps, wipeout, pseudo mode, no scripts, dry run
+- Multi-language: English, 中文, Türkçe
+- Set as default handler for package files
+- Refresh Arch repo cache from the toolbar
+
 ## Installation
 
 ```bash
