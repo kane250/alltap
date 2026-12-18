@@ -16,16 +16,13 @@
 | `.tar.gz` etc. | Any tarball | Smart detection: `usr/` system tree → packed as-is, otherwise → /opt | — | ✓ |
 | `.pkg.tar.zst` | Arch itself | Full `.PKGINFO` | Original `.INSTALL` kept | ✓ |
 
-## GUI (alltap-gui)
+## GUI (alltap -gui)
 
-A modern GTK4/Libadwaita GUI for alltap — drag and drop package files, convert, and optionally install with one click.
+A modern GTK4/Libadwaita GUI is built into alltap — launch it with the `-gui` flag:
 
 ```bash
-# Install via makepkg (includes GUI)
-makepkg -f -d && sudo pacman -U alltap-*.pkg.tar.zst
-
-# Or run directly
-python3 alltap-gui-gtk.py
+alltap -gui                    # launch GUI
+alltap -gui file.deb file.rpm   # launch GUI with pre-selected files
 ```
 
 Features:

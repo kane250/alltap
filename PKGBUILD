@@ -13,13 +13,11 @@ url="https://github.com/kane250/alltap"
 license=('GPL')
 depends=('python' 'libarchive' 'zstd')
 source=('alltap'
-        'alltap-gui-gtk.py'
         'README.md')
-md5sums=('SKIP' 'SKIP' 'SKIP')
+md5sums=('SKIP' 'SKIP')
 
 package() {
   install -Dm755 "$srcdir/alltap" "$pkgdir/usr/bin/alltap"
-  install -Dm644 "$srcdir/alltap-gui-gtk.py" "$pkgdir/usr/bin/alltap-gui"
   install -Dm644 "$startdir/data/dep-map.conf" "$pkgdir/usr/share/alltap/dep-map.conf"
   install -Dm644 "$srcdir/README.md" "$pkgdir/usr/share/doc/alltap/README.md"
   install -Dm644 "$startdir/LICENSE" "$pkgdir/usr/share/licenses/alltap/LICENSE"
