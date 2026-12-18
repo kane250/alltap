@@ -18,7 +18,7 @@
 
 ## GUI (alltap -gui)
 
-A modern GTK4/Libadwaita GUI is built into alltap — launch it with the `-gui` flag:
+A modern GTK4/Libadwaita GUI is built into alltap — no separate install needed. Launch it with the `-gui` flag:
 
 ```bash
 alltap -gui                    # launch GUI
@@ -33,6 +33,8 @@ Features:
 - Multi-language: English, 中文, Türkçe
 - Set as default handler for package files
 - Refresh Arch repo cache from the toolbar
+
+GUI dependencies: `gtk4`, `libadwaita`, `python-gobject` (only needed for `-gui` mode; CLI mode has zero GTK overhead).
 
 ## Installation
 
@@ -71,6 +73,7 @@ alltap a.deb b.rpm -i                 # install after conversion, multi-package 
 alltap a.deb b.rpm -i --dry-run       # rehearsal: print the install plan, install nothing
 alltap a.deb -i --aur                 # fall back to AUR for missing deps, with confirmation
 alltap pkg.deb --no-verbose           # turn off verbose details (on by default)
+alltap -gui                       # launch GTK4 GUI (drag-and-drop convert/install)
 alltap --version                      # show alltap version (= -V)
 alltap --refresh                      # refresh the Arch repo package-name cache
 ```
@@ -191,6 +194,7 @@ CI runs all three suites on every push — see [`.github/workflows/ci.yml`](.git
 | Dep database | manual `-u` online update | local pacman repos + built-in mappings, offline |
 | Interactivity | multiple prompts per package | none by default; `-k`/`--no-scripts` available |
 | Install | ✗ | multi-package transaction `-i` + AUR fallback `--aur` + rehearsal `--dry-run` |
+| GUI | ✗ | built-in GTK4/Libadwaita (`-gui`) |
 
 ## License
 

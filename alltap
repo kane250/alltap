@@ -71,7 +71,7 @@ from urllib.parse import quote
 from typing import Dict, List, Optional, Tuple
 
 PROG = "alltap"
-VERSION = "1.3.5"
+VERSION = "1.4.0"
 HOMEPAGE = "https://github.com/kane250/alltap"
 
 # ---------------------------------------------------------------------------
@@ -4936,3 +4936,7 @@ def run_gui(argv=None):
 
     app = _AlltapApp()
     app.run(None)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -30,6 +30,29 @@ makepkg -f -d && sudo pacman -U alltap-*.pkg.tar.zst
 依赖：`python3 ≥ 3.9`、`bsdtar`（libarchive，Arch 系自带）、`zstd`。
 **RPM 解析不需要安装任何 rpm 工具**（内置纯 Python 解析器 + cpio(newc) 解包器）。
 
+## GUI（alltap -gui）
+
+alltap 内置了 GTK4/Libadwaita 图形界面，无需额外安装。用 `-gui` 参数启动：
+
+```bash
+alltap -gui                    # 启动 GUI
+alltap -gui file.deb file.rpm   # 启动 GUI 并预选文件
+```
+
+功能：
+- 拖放多文件支持（.deb、.rpm、.apk、.tgz、.AppImage、.tar.gz、.pkg.tar.zst）
+- 后台转换线程 + 旋转加载指示器
+- 转换后自动安装（通过 `pkexec pacman -U`）
+- 可配置设置：保留未知依赖、清除模式、伪模式、不移植脚本、预演模式
+- 多语言：English、中文、Türkçe
+- 设为软件包文件的默认处理程序
+- 工具栏一键刷新 Arch 仓库缓存
+
+GUI 依赖：`gtk4`、`libadwaita`、`python-gobject`（仅 `-gui` 模式需要；CLI 模式零 GTK 开销）。
+
+依赖：`python3 ≥ 3.9`、`bsdtar`（libarchive，Arch 系自带）、`zstd`。
+**RPM 解析不需要安装任何 rpm 工具**（内置纯 Python 解析器 + cpio(newc) 解包器）。
+
 ## 使用
 
 ```bash
@@ -53,6 +76,7 @@ alltap a.deb b.rpm -i                 # 转换后多包单事务安装 (依赖�
 alltap a.deb b.rpm -i --dry-run       # 预演: 输出安装计划, 不实际执行
 alltap a.deb -i --aur                 # 缺失依赖时查询 AUR, 确认后 yay/paru 补装
 alltap pkg.deb --no-verbose           # 关闭细节输出 (verbose 默认开启)
+alltap -gui                       # 启动 GTK4 GUI (拖放转换/自动安装)
 alltap --version                      # 显示 alltap 版本 (-V 等价)
 alltap --refresh                      # 刷新 Arch 仓库包名缓存
 ```
@@ -174,6 +198,7 @@ mock 测试覆盖场景：未知依赖自动移除（A）、仓库依赖补装�
 | 依赖数据库 | 手动 `-u` 联网更新 | 本地 pacman 仓库 + 内置映射，免联网 |
 | 交互性 | 每个包多次问答 | 默认无交互，`-k`/`--no-scripts` 可控 |
 | 安装体验 | 无 | 多包单事务 `-i` + AUR 兜底 `--aur` + 预演 `--dry-run` |
+| GUI | 无 | 内置 GTK4/Libadwaita（`-gui`） |
 
 ## 许可
 
