@@ -71,7 +71,7 @@ from urllib.parse import quote
 from typing import Dict, List, Optional, Tuple
 
 PROG = "alltap"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 HOMEPAGE = "https://github.com/kane250/alltap"
 
 # ---------------------------------------------------------------------------
