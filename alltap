@@ -4357,6 +4357,8 @@ _GUI_LANGS = {
         "info_lbl_pacman": "If auto-install is disabled, use this command:",
         "info_lbl_pamac": "Or you can use the 'pamac' GUI tool. To install:",
         "batch_start": "Batch conversion: {n} files",
+        "closing_in": "Closing in {n}s...",
+        "closing_now": "Closing now.",
     },
     "zh": {
         "title": "alltap 界面",
@@ -4393,6 +4395,8 @@ _GUI_LANGS = {
         "info_lbl_pacman": "如果禁用了自动安装, 请使用此命令:",
         "info_lbl_pamac": "或者您可以使用 'pamac' 图形界面工具:",
         "batch_start": "批量转换: {n} 个文件",
+        "closing_in": "{n} 秒后关闭...",
+        "closing_now": "正在关闭。",
     },
     "tr": {
         "title": "alltap Arayüzü",
@@ -4429,6 +4433,8 @@ _GUI_LANGS = {
         "info_lbl_pacman": "Otomatik kurulumu kapattıysanız bu komutu kullanın:",
         "info_lbl_pamac": "Veya grafik arayüzlü 'pamac' aracını kullanabilirsiniz:",
         "batch_start": "Toplu dönüştürme: {n} dosya",
+        "closing_in": "{n} saniye sonra kapatılıyor...",
+        "closing_now": "Kapatılıyor.",
     },
 }
 
@@ -4598,6 +4604,7 @@ def run_gui(argv=None):
             self.work_dir = None
             self.zst_files_before = set()
             self.is_converting = False
+            self._close_countdown = 0
 
             self.lang_keys = ["en", "zh", "tr"]
             lang_display_names = ["English", "中文", "Türkçe"]
@@ -4901,7 +4908,24 @@ def run_gui(argv=None):
             self.show_toast(message)
             if self.config.get("always_close", False) or (
                     self.opened_from_file and self.config.get("auto_close", False)):
-                GLib.timeout_add(500, self.get_application().quit)
+                self._countdown_close()
+
+        def _countdown_close(self):
+            """3 秒倒计时后关闭窗口, 每 1 秒更新提示."""
+            self._close_countdown = 3
+            l = _GUI_LANGS[self.current_lang]
+            self.show_toast(l["closing_in"].format(n=self._close_countdown))
+            GLib.timeout_add_seconds(1, self._tick_close)
+
+        def _tick_close(self):
+            self._close_countdown -= 1
+            l = _GUI_LANGS[self.current_lang]
+            if self._close_countdown > 0:
+                self.show_toast(l["closing_in"].format(n=self._close_countdown))
+                return True  # 继续下一秒
+            self.show_toast(l["closing_now"])
+            GLib.timeout_add(500, self.get_application().quit)
+            return False  # 停止循环
 
         def show_toast(self, text):
             toast = Adw.Toast.new(text)
